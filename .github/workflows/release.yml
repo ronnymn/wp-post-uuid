@@ -65,7 +65,7 @@ jobs:
           PATCH=$(echo $CURRENT_VERSION | cut -d. -f3)
           NEW_PATCH=$((PATCH + 1))
           NEW_VERSION="$MAJOR.$MINOR.$NEW_PATCH"
-          sed -i "s/Version: $CURRENT_VERSION/Version: $NEW_VERSION/" plugin.php
+          sed -i -E "s/(Version:[[:space:]]+)[0-9]+\.[0-9]+\.[0-9]+/\1$NEW_VERSION/" plugin.php
           echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
 
       - name: Commit bumped version
@@ -76,6 +76,7 @@ jobs:
         run: |
           git add plugin.php
           git status --short
+          git diff --cached --quiet && echo "Nothing to commit, skipping" && exit 0
           git commit -m "chore(release): bump version to ${NEW_VERSION} after v${RELEASE_VERSION} release (#${PR_NUMBER})"
           git pull --rebase --autostash origin main
           git push origin HEAD:main
