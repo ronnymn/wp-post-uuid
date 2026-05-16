@@ -1,0 +1,81 @@
+name: Release WordPress Plugin
+
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - main
+
+jobs:
+  build-and-release:
+    concurrency:
+      group: release-${{ github.repository }}
+      cancel-in-progress: true
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+
+      - name: Setup Git
+        run: |
+          git config user.name "GitHub Actions Bot"
+          git config user.email "actions@github.com"
+
+      - name: Get version from plugin header
+        id: plugin-version
+        run: |
+          VERSION=$(grep -oP 'Version:\s*\K[\d.]+' plugin.php)
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: softprops/action-gh-release@v1
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        with:
+          tag_name: "v${{ steps.plugin-version.outputs.version }}"
+          name: "Release v${{ steps.plugin-version.outputs.version }} - ${{ github.event.pull_request.title }}"
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          body: |
+            Release v${{ steps.plugin-version.outputs.version }}
+
+            PR: #${{ github.event.pull_request.number }} — ${{ github.event.pull_request.title }}
+            Author: ${{ github.event.pull_request.user.login }}
+
+            ${{ github.event.pull_request.body }}
+
+            Automated release created by GitHub Actions when merging PR to main branch.
+
+            Install via Composer using the VCS path declared in composer.json.
+
+      - name: Bump patch version for next release
+        id: update-version
+        run: |
+          CURRENT_VERSION=${{ steps.plugin-version.outputs.version }}
+          MAJOR=$(echo $CURRENT_VERSION | cut -d. -f1)
+          MINOR=$(echo $CURRENT_VERSION | cut -d. -f2)
+          PATCH=$(echo $CURRENT_VERSION | cut -d. -f3)
+          NEW_PATCH=$((PATCH + 1))
+          NEW_VERSION="$MAJOR.$MINOR.$NEW_PATCH"
+          sed -i "s/Version: $CURRENT_VERSION/Version: $NEW_VERSION/" plugin.php
+          echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
+
+      - name: Commit bumped version
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RELEASE_VERSION: ${{ steps.plugin-version.outputs.version }}
+          NEW_VERSION: ${{ steps.update-version.outputs.new_version }}
+        run: |
+          git add plugin.php
+          git status --short
+          git commit -m "chore(release): bump version to ${NEW_VERSION} after v${RELEASE_VERSION} release (#${PR_NUMBER})"
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main
