@@ -5,7 +5,7 @@
  *
  * Plugin Name:       Post UUID
  * Description:       Use a UUID instead of a URI as a Post GUID.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Plugin URI:        https://github.com/wp-jazz/wp-post-uuid
  * Author:            WP Jazz.
  * Author URI:        https://github.com/wp-jazz/
